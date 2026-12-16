@@ -6,7 +6,7 @@ import {
   updateJob,
   deleteJob,
 } from "../controllers/jobController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, requireRole } from "../middleware/authMiddleware.js";
 
 const router = Router();
 
@@ -14,8 +14,8 @@ router.use(protect);
 
 router.get("/", getJobs);
 router.get("/:id", getJobById);
-router.post("/", createJob);
-router.put("/:id", updateJob);
-router.delete("/:id", deleteJob);
+router.post("/", requireRole("employer", "admin"), createJob);
+router.put("/:id", requireRole("employer", "admin"), updateJob);
+router.delete("/:id", requireRole("employer", "admin"), deleteJob);
 
 export default router;

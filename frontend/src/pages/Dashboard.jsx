@@ -9,6 +9,19 @@ export default function Dashboard() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showJobForm, setShowJobForm] = useState(false);
+  const [editingJob, setEditingJob] = useState(null);
+  const [jobFormError, setJobFormError] = useState("");
+  const [jobSubmitting, setJobSubmitting] = useState(false);
+  const [busyJobId, setBusyJobId] = useState(null);
+  const [jobForm, setJobForm] = useState({
+    title: "",
+    company: "",
+    location: "Kathmandu",
+    type: "Onsite",
+    salary: "Negotiable",
+    skills: "",
+  });
 
   useEffect(() => {
     api("/jobs")
@@ -23,6 +36,85 @@ export default function Dashboard() {
       j.title.toLowerCase().includes("trainee") ||
       j.title.toLowerCase().includes("junior")
   ).length;
+  const canManageJobs = ["employer", "admin"].includes(user?.role);
+
+  function canManageJob(job) {
+    return user?.role === "admin" || String(job.created_by) === String(user?.id);
+  }
+
+  function closeJobForm() {
+    setShowJobForm(false);
+    setEditingJob(null);
+    setJobFormError("");
+    setJobForm({
+      title: "",
+      company: "",
+      location: "Kathmandu",
+      type: "Onsite",
+      salary: "Negotiable",
+      skills: "",
+    });
+  }
+
+  function startEditing(job) {
+    setEditingJob(job);
+    setJobForm({
+      title: job.title,
+      company: job.company,
+      location: job.location || "Kathmandu",
+      type: job.type || "Onsite",
+      salary: job.salary || "Negotiable",
+      skills: Array.isArray(job.skills) ? job.skills.join(", ") : "",
+    });
+    setJobFormError("");
+    setShowJobForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleJobSubmit(event) {
+    event.preventDefault();
+    setJobFormError("");
+    if (!jobForm.title.trim() || !jobForm.company.trim()) {
+      setJobFormError("Job title and company are required.");
+      return;
+    }
+
+    setJobSubmitting(true);
+    const payload = {
+      ...jobForm,
+      title: jobForm.title.trim(),
+      company: jobForm.company.trim(),
+      skills: jobForm.skills.split(",").map((skill) => skill.trim()).filter(Boolean),
+    };
+    try {
+      const savedJob = await api(editingJob ? `/jobs/${editingJob.id}` : "/jobs", {
+        method: editingJob ? "PUT" : "POST",
+        body: payload,
+      });
+      setJobs((current) => editingJob
+        ? current.map((job) => job.id === savedJob.id ? savedJob : job)
+        : [savedJob, ...current]);
+      closeJobForm();
+    } catch (requestError) {
+      setJobFormError(requestError.message);
+    } finally {
+      setJobSubmitting(false);
+    }
+  }
+
+  async function handleDeleteJob(job) {
+    if (!window.confirm(`Delete “${job.title}” at ${job.company}?`)) return;
+    setBusyJobId(job.id);
+    setError("");
+    try {
+      await api(`/jobs/${job.id}`, { method: "DELETE" });
+      setJobs((current) => current.filter((item) => item.id !== job.id));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusyJobId(null);
+    }
+  }
 
   return (
     <div className="bg-slate-50 min-h-[calc(100vh-8rem)]">
@@ -51,6 +143,69 @@ export default function Dashboard() {
             </a>
           </div>
         </section>
+
+        {canManageJobs && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-slate-900">Employer job management</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Create listings and manage only the jobs owned by your account.
+                </p>
+              </div>
+              {!showJobForm && (
+                <button
+                  type="button"
+                  onClick={() => { setEditingJob(null); setJobFormError(""); setShowJobForm(true); }}
+                  className="rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900"
+                >
+                  Post a job
+                </button>
+              )}
+            </div>
+
+            {showJobForm && (
+              <form onSubmit={handleJobSubmit} className="mt-5 grid gap-3 sm:grid-cols-2">
+                <Alert>{jobFormError}</Alert>
+                {[
+                  ["title", "Job title"],
+                  ["company", "Company"],
+                  ["location", "Location"],
+                  ["type", "Work mode (e.g. Hybrid)"],
+                  ["salary", "Salary range"],
+                  ["skills", "Skills (comma separated)"],
+                ].map(([name, label]) => (
+                  <label key={name} className="text-xs font-semibold text-slate-700">
+                    {label}
+                    <input
+                      name={name}
+                      value={jobForm[name]}
+                      maxLength={name === "title" || name === "company" ? 120 : 160}
+                      onChange={(event) => setJobForm((current) => ({ ...current, [name]: event.target.value }))}
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-normal outline-none focus:border-blue-700"
+                    />
+                  </label>
+                ))}
+                <div className="flex gap-2 sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={jobSubmitting}
+                    className="rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+                  >
+                    {jobSubmitting ? "Saving…" : editingJob ? "Save changes" : "Create listing"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeJobForm}
+                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         {/* 3 KPI Stat Cards (Figure 6) */}
         <section className="grid gap-4 sm:grid-cols-3">
@@ -160,9 +315,29 @@ export default function Dashboard() {
                     <span className="text-[11px] text-slate-400">
                       {job.posted || "Active"}
                     </span>
-                    <span className="rounded-lg bg-blue-800 px-3 py-1 text-xs font-semibold text-white">
-                      Open Role
-                    </span>
+                    {canManageJobs && canManageJob(job) ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEditing(job)}
+                          className="rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyJobId === job.id}
+                          onClick={() => handleDeleteJob(job)}
+                          className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                        >
+                          {busyJobId === job.id ? "Deleting…" : "Delete"}
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="rounded-lg bg-blue-800 px-3 py-1 text-xs font-semibold text-white">
+                        Open Role
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
