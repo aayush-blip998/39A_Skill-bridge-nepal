@@ -10,6 +10,10 @@ A job search and recruitment platform for students, job seekers, and employers i
 - Role and ownership checks are enforced by the API. Public registration only permits `job_seeker` and `employer`; provision admin accounts through a trusted database/admin process, never from the public registration form.
 - Demo job listings are seeded into an empty `jobs` table on backend startup.
 
+## Sprint 4 video
+
+Watch the [Sprint 4 project demonstration](docs/sprint-4-video.md).
+
 ## Project structure
 
 - `backend/src/controllers`: HTTP request handlers.
